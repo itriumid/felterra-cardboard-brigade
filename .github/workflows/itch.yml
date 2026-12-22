@@ -20,6 +20,12 @@ on:
         description: Tag of the release to push, such as v0.0.1
         required: true
 
+# One at a time, and never stopped halfway: two runs at once could leave the page with some systems
+# on one version and some on another.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 # Any `permissions:` block replaces the default token scopes, so grant per job.
 permissions: {}
 
@@ -52,8 +58,8 @@ jobs:
           # Exactly what the release has: every build, each matching its checksum.
           sha256sum --check --strict FelterraCardboardBrigade_checksums.txt
           for build in windows_x86_64 macos_universal linux_x86_64 linux_arm64; do
-            if [ ! -f "FelterraCardboardBrigade_$build.zip" ]; then
-              echo "::error::$TAG has no FelterraCardboardBrigade_$build.zip."
+            if ! grep -q "  FelterraCardboardBrigade_$build.zip$" FelterraCardboardBrigade_checksums.txt; then
+              echo "::error::$TAG has no checksum for FelterraCardboardBrigade_$build.zip."
               exit 1
             fi
           done

@@ -32,7 +32,8 @@ Versions are `MAJOR.MINOR.PATCH`, tagged `v0.0.1`. While the game is a prototype
    [itch.io page](https://itrium.itch.io/felterra-cardboard-brigade), checked against the release's
    checksums first, one channel for each system. That needs the repository variable `ITCH_GAME` (the
    page as `user/game`) and the secret `BUTLER_API_KEY`; without the variable it does nothing. Run
-   **Publish to itch.io** by hand to push an earlier release.
+   **Publish to itch.io** by hand to push an earlier release. If a push fails partway, some systems
+   have the new version and some don't: run it again with the same tag.
 
 To see a release's builds without making one, run the **Release** workflow by hand, or
 `tools/export.sh` on a Mac with Godot's export templates installed.
