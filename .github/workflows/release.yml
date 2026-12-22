@@ -1,8 +1,9 @@
 name: Release
 
-# Pushing a `v*` tag tests the game, exports it for every platform and attaches the builds to a draft GitHub
-# Release for that tag. Nothing is published automatically: review the draft, edit the notes,
-# then publish it by hand. Releases are immutable once published, so check the draft first.
+# Pushing a `v*` tag tests the game, exports it for every platform and attaches the builds to a draft
+# GitHub Release for that tag. The draft is made last, so there's only ever one with every build.
+# Nothing is published automatically: review the draft, edit the notes, then publish it by hand.
+# Releases are immutable once published, so check the draft first.
 #
 # Run it manually (Actions → Release → Run workflow) for a dry run: it exports the same builds
 # and keeps them as workflow artifacts, without creating a release.
@@ -22,14 +23,14 @@ env:
   GODOT_VERSION: 4.8-stable
 
 jobs:
-  prepare:
-    name: Prepare release
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+  build:
+    name: Export the builds
+    # macOS exports every platform, and signs the Mac build with its own codesign. Everything
+    # downloaded and run here can only read the repository.
+    runs-on: macos-latest
+    timeout-minutes: 30
     permissions:
-      contents: write
-    outputs:
-      release-id: ${{ steps.release.outputs.id }}
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -50,34 +51,6 @@ jobs:
             exit 1
           fi
 
-      # Created once, here, and identified by the ID in the creation response: a draft that was
-      # just created doesn't reliably show up in the release list yet.
-      - name: Create the draft release
-        id: release
-        if: github.ref_type == 'tag'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          id=$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \
-            -f tag_name="$TAG" -f name="Felterra: Cardboard Brigade ${TAG#v}" -F draft=true -F generate_release_notes=true \
-            --jq .id)
-          if ! [[ "$id" =~ ^[0-9]+$ ]]; then
-            echo "::error::Creating the draft release returned no ID."
-            exit 1
-          fi
-          echo "id=$id" >> "$GITHUB_OUTPUT"
-
-  build:
-    name: Export and attach the builds
-    needs: prepare
-    # macOS exports every platform, and signs the Mac build with its own codesign.
-    runs-on: macos-latest
-    timeout-minutes: 30
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Download Godot
         run: |
           curl --fail --location --silent --show-error --output godot.zip \
@@ -102,55 +75,58 @@ jobs:
         run: '"$GODOT" --headless --path . --script tools/check_game.gd -- --seed=1'
       - name: Export every platform
         run: tools/export.sh build/release
-      - name: Keep the builds of a dry run
-        if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: builds
           path: build/release/
           if-no-files-found: error
-      - name: Attach the builds to the draft
-        if: github.ref_type == 'tag'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_ID: ${{ needs.prepare.outputs.release-id }}
-        run: |
-          for file in build/release/*; do
-            name=$(basename "$file")
-            # By release ID: looking the draft up by its tag isn't reliable.
-            curl --fail-with-body --silent --show-error --retry 3 \
-              -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" \
-              --data-binary "@$file" \
-              "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=$name" \
-              > /dev/null
-            echo "Attached $name"
-          done
 
-  # Every job passing doesn't prove anything was attached: a step that uploads nothing still
-  # succeeds. So the release itself is checked for every build.
-  verify:
-    name: Check the release has every build
-    needs: [prepare, build]
-    if: github.ref_type == 'tag'
+  release:
+    name: Draft the release
+    needs: build
+    # Only a pushed tag: a run started by hand makes no release, even on a tag.
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
-      # Only read here, but GitHub shows draft releases only to tokens with push access.
       contents: write
     steps:
-      - name: Check the attached files
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_ID: ${{ needs.prepare.outputs.release-id }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: builds
+          path: builds
+      - name: Check every build is there and whole
+        working-directory: builds
         run: |
-          # The builds are named without the version, so every file on this release counts.
-          names=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate --jq '.[].name')
-          echo "$names"
-          status=0
-          for pattern in '_windows_x86_64\.zip$' '_macos_universal\.zip$' '_linux_x86_64\.zip$' '_linux_arm64\.zip$' '_checksums\.txt$'; do
-            if ! grep -Eq "$pattern" <<< "$names"; then
-              echo "::error::The release has no file matching $pattern"
-              status=1
+          sha256sum --check --strict FelterraCardboardBrigade_checksums.txt
+          for build in windows_x86_64 macos_universal linux_x86_64 linux_arm64; do
+            if ! grep -q "  FelterraCardboardBrigade_$build.zip$" FelterraCardboardBrigade_checksums.txt; then
+              echo "::error::There's no build for $build."
+              exit 1
             fi
           done
-          exit $status
+      # The release is identified by the ID in the creation response: a draft that was just created
+      # doesn't reliably show up in the release list yet. If anything fails, the draft goes, so
+      # nobody can publish half a release and the job can simply be run again.
+      - name: Create the draft and attach the builds
+        working-directory: builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          id=$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \
+            -f tag_name="$TAG" -f name="Felterra: Cardboard Brigade ${TAG#v}" -F draft=true -F generate_release_notes=true \
+            --jq .id)
+          if ! [[ "$id" =~ ^[0-9]+$ ]]; then
+            echo "::error::Creating the draft release returned no ID."
+            exit 1
+          fi
+          trap 'gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/$id"' ERR
+          for file in *; do
+            curl --fail-with-body --silent --show-error \
+              -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" \
+              --data-binary "@$file" \
+              "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=$file" \
+              > /dev/null
+            echo "Attached $file"
+          done

@@ -20,8 +20,9 @@ Versions are `MAJOR.MINOR.PATCH`, tagged `v0.0.1`. While the game is a prototype
    git push origin v0.0.1
    ```
 
-3. The **Release** workflow tests the game, exports it for every platform with `tools/export.sh`,
-   attaches the builds and their checksums to a **draft** release, and checks every build is there.
+3. The **Release** workflow tests the game and exports it for every platform with `tools/export.sh`.
+   Once every build is there, it attaches them and their checksums to a **draft** release. If it
+   fails, there's no draft: run the failed job again.
 4. Read the draft. Trim the generated notes to what players would notice, then **publish it by
    hand**.
 5. Publishing it posts it in #updates on Itrium's Discord and notifies the Playtester role. That
