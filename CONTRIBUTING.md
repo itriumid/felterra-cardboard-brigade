@@ -1,0 +1,35 @@
+# Contributing
+
+How Felterra: Cardboard Brigade is released. For how the code is written and tested, see
+[`AGENTS.md`](AGENTS.md).
+
+## Versioning
+
+Versions are `MAJOR.MINOR.PATCH`, tagged `v0.0.1`. While the game is a prototype every release bumps
+**patch**, and nothing is promised between versions: settings and records may be lost.
+
+## Releasing
+
+1. Set `config/version` in `project.godot`, in a pull request of its own (`chore/version-0-0-1`).
+   The release checks the tag against it.
+2. Once it's merged, tag `main` with an annotated, signed tag, and push it:
+
+   ```sh
+   git checkout main && git pull
+   git tag -s v0.0.1 -m "Felterra: Cardboard Brigade 0.0.1"
+   git push origin v0.0.1
+   ```
+
+3. The **Release** workflow tests the game, exports it for every platform with `tools/export.sh`,
+   attaches the builds and their checksums to a **draft** release, and checks every build is there.
+4. Read the draft. Trim the generated notes to what players would notice, then **publish it by
+   hand**.
+5. Publishing it posts it in #releases on Itrium's Discord and notifies the Playtester role. That
+   needs the repository secret `DISCORD_RELEASES_WEBHOOK`. Run **Announce release** by hand to post
+   an earlier release.
+
+To see a release's builds without making one, run the **Release** workflow by hand, or
+`tools/export.sh` on a Mac with Godot's export templates installed.
+
+The builds aren't signed by Apple or Microsoft, so both systems warn before opening them the first
+time.
