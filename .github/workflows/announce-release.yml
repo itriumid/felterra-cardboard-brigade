@@ -1,6 +1,6 @@
 name: Announce release
 
-# Publishing a release posts it in #releases on Itrium's Discord server, notifying the
+# Publishing a release posts it in #updates on Itrium's Discord server, notifying the
 # Playtester role: the notes, and a download link for each platform. The message is built by
 # tools/announce_release.py.
 #

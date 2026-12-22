@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Posts a published release to Itrium's Discord server, in #releases.
+"""Posts a published release to Itrium's Discord server, in #updates.
 
     python3 tools/announce_release.py <release.json> [--ping-role <role ID>] [--dry-run]
 

@@ -24,7 +24,7 @@ Versions are `MAJOR.MINOR.PATCH`, tagged `v0.0.1`. While the game is a prototype
    attaches the builds and their checksums to a **draft** release, and checks every build is there.
 4. Read the draft. Trim the generated notes to what players would notice, then **publish it by
    hand**.
-5. Publishing it posts it in #releases on Itrium's Discord and notifies the Playtester role. That
+5. Publishing it posts it in #updates on Itrium's Discord and notifies the Playtester role. That
    needs the repository secret `DISCORD_RELEASES_WEBHOOK`. Run **Announce release** by hand to post
    an earlier release.
 
