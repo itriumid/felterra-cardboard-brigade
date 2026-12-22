@@ -19,9 +19,9 @@ import urllib.request
 STRAWBERRY = 0xEE4A60  # Our side's color in the game.
 DESCRIPTION_LIMIT = 4096  # Discord's limit for an embed's description.
 ICON = "https://raw.githubusercontent.com/itriumid/felterra-cardboard-brigade/main/icon.png"
-PLATFORMS = [  # (part of the build's file name, what players call it)
-    ("windows", "Windows"),
-    ("macos", "macOS"),
+PLATFORMS = [  # (the end of the build's file name, what players call it)
+    ("windows_x86_64", "Windows"),
+    ("macos_universal", "macOS"),
     ("linux_x86_64", "Linux"),
     ("linux_arm64", "Linux (ARM)"),
 ]
@@ -46,15 +46,16 @@ def notes(body, url):
     more = f"\n\n[Read the rest on GitHub]({url})"
     cut = text[: DESCRIPTION_LIMIT - len(more)]
     # End at a whole line, so a bullet or a link is never cut in half.
-    return cut[: cut.rfind("\n")].rstrip() + more
+    return cut[: max(cut.rfind("\n"), 0)].rstrip() + more
 
 
 def downloads(assets):
     links = []
     for key, name in PLATFORMS:
-        asset = next((a for a in assets if key in a["name"].lower()), None)
-        if asset:
-            links.append(f"[{name}]({asset['browser_download_url']})")
+        asset = next((a for a in assets if a["name"] == f"FelterraCardboardBrigade_{key}.zip"), None)
+        if asset is None:
+            sys.exit(f"The release has no build for {name}, so it isn't announced.")
+        links.append(f"[{name}]({asset['browser_download_url']})")
     return " · ".join(links)
 
 
