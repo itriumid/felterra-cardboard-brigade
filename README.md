@@ -40,3 +40,12 @@ If the game won't start or runs badly on an older computer, try the simpler rend
 ```sh
 godot --rendering-method gl_compatibility --path .
 ```
+
+## License
+
+The code is free software under the [GNU General Public License, version 3](LICENSE). The names
+Felterra and Cardboard Brigade aren't covered by that license: forks are welcome, under another
+name. The typeface, Plus Jakarta Sans, is under the
+[SIL Open Font License](game/fonts/plus_jakarta_sans_license.txt).
+
+Made by [Itrium](https://itrium.id).
