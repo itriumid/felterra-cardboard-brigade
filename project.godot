@@ -8,6 +8,7 @@ run/main_scene="res://game/main.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Felterra Cardboard Brigade"
 config/features=PackedStringArray("4.8", "Forward Plus")
+config/icon="res://icon.png"
 
 [display]
 
@@ -26,3 +27,4 @@ common/max_physics_steps_per_frame=4
 renderer/rendering_method="forward_plus"
 renderer/rendering_method.mobile="gl_compatibility"
 environment/defaults/default_clear_color=Color(0.227, 0.173, 0.267, 1)
+textures/vram_compression/import_etc2_astc=true
