@@ -8,6 +8,7 @@ run/main_scene="res://game/main.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Felterra Cardboard Brigade"
 config/features=PackedStringArray("4.8", "Forward Plus")
+config/icon="res://icon.png"
 
 [display]
 
