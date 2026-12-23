@@ -1,6 +1,6 @@
 name: Release
 
-# Pushing a `v*` tag tests the game, exports it for every platform and attaches the builds to a draft
+# Pushing a `v*` tag tests the game, exports it for each system and attaches the builds to a draft
 # GitHub Release for that tag. The draft is made last, so there's only ever one with every build.
 # Nothing is published automatically: review the draft, edit the notes, then publish it by hand.
 # Releases are immutable once published, so check the draft first.
@@ -23,12 +23,10 @@ env:
   GODOT_VERSION: 4.8-stable
 
 jobs:
-  build:
-    name: Export the builds
-    # macOS exports every platform, and signs the Mac build with its own codesign. Everything
-    # downloaded and run here can only read the repository.
-    runs-on: macos-latest
-    timeout-minutes: 30
+  test:
+    name: Check the version and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -54,36 +52,84 @@ jobs:
       - name: Download Godot
         run: |
           curl --fail --location --silent --show-error --output godot.zip \
-            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_macos.arm64.zip"
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
           unzip -q godot.zip -d "$RUNNER_TEMP/godot"
-          echo "GODOT=$RUNNER_TEMP/godot/Godot.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
-      # Fetched fresh rather than from the export check's cache: a release is built from a clean
-      # slate, so nothing a pull request's run left behind can end up in a shipped build.
-      - name: Download the export templates
-        run: |
-          curl --fail --location --silent --show-error --output templates.tpz \
-            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
-          folder="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION/-/.}"
-          mkdir -p "$folder"
-          unzip -q templates.tpz -d "$RUNNER_TEMP/templates"
-          mv "$RUNNER_TEMP/templates/templates/"* "$folder/"
+          echo "GODOT=$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}_linux.x86_64" >> "$GITHUB_ENV"
       - name: Import the project
         run: '"$GODOT" --headless --path . --import'
       - name: Run the tests
         run: '"$GODOT" --headless --path . --script tests/run_tests.gd'
       - name: Play the game through its controls
         run: '"$GODOT" --headless --path . --script tools/check_game.gd -- --seed=1'
-      - name: Export every platform
-        run: tools/export.sh build/release
+
+  build:
+    name: Export (${{ matrix.name }})
+    # Godot exports for any system from Linux. Only the macOS build needs a Mac, for its codesign.
+    # Everything downloaded and run here can only read the repository.
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      # One system failing says nothing about the others; let them all finish.
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            system: windows
+            runner: ubuntu-latest
+            archive: linux.x86_64
+            binary: Godot_v4.8-stable_linux.x86_64
+            templates: ~/.local/share/godot/export_templates
+          - name: macOS
+            system: macos
+            runner: macos-latest
+            archive: macos.arm64
+            binary: Godot.app/Contents/MacOS/Godot
+            templates: ~/Library/Application Support/Godot/export_templates
+          - name: Linux
+            system: linux
+            runner: ubuntu-latest
+            archive: linux.x86_64
+            binary: Godot_v4.8-stable_linux.x86_64
+            templates: ~/.local/share/godot/export_templates
+          - name: Linux ARM
+            system: linux_arm
+            runner: ubuntu-latest
+            archive: linux.x86_64
+            binary: Godot_v4.8-stable_linux.x86_64
+            templates: ~/.local/share/godot/export_templates
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download Godot
+        run: |
+          curl --fail --location --silent --show-error --output godot.zip \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_${{ matrix.archive }}.zip"
+          unzip -q godot.zip -d "$RUNNER_TEMP/godot"
+          echo "GODOT=$RUNNER_TEMP/godot/${{ matrix.binary }}" >> "$GITHUB_ENV"
+      # Fetched fresh rather than from the export check's cache: a release is built from a clean
+      # slate, so nothing a pull request's run left behind can end up in a shipped build.
+      - name: Download the export templates
+        env:
+          TEMPLATES: ${{ matrix.templates }}
+        run: |
+          curl --fail --location --silent --show-error --output templates.tpz \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          folder="${TEMPLATES/#\~/$HOME}/${GODOT_VERSION/-/.}"
+          mkdir -p "$folder"
+          unzip -q templates.tpz -d "$RUNNER_TEMP/templates"
+          mv "$RUNNER_TEMP/templates/templates/"* "$folder/"
+      - name: Export the build
+        run: tools/export.sh build/release ${{ matrix.system }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: builds
+          name: build-${{ matrix.system }}
           path: build/release/
           if-no-files-found: error
 
   release:
     name: Draft the release
-    needs: build
+    needs: [test, build]
     # Only a pushed tag: a run started by hand makes no release, even on a tag.
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -93,8 +139,14 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: builds
-          path: builds
+          pattern: build-*
+          path: exported
+      # Each system's build comes with its own checksum; the release has them all in one file.
+      - name: Gather the builds and their checksums
+        run: |
+          mkdir builds
+          mv exported/build-*/*.zip builds/
+          cat exported/build-*/FelterraCardboardBrigade_checksums.txt > builds/FelterraCardboardBrigade_checksums.txt
       - name: Check every build is there and whole
         working-directory: builds
         run: |

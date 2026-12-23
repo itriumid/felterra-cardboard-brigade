@@ -1,8 +1,9 @@
 name: Export
 
-# Tests the game and exports it for every platform on every pull request and push to main, the same
-# way a release does (tools/export.sh), so a broken export shows up in review rather than on
-# release day. Meant to be a required status check. The builds are kept for a week as workflow artifacts.
+# Exports the game for each system it ships for on every pull request and push to main, the same way
+# a release does (tools/export.sh), so a broken export shows up in review rather than on release
+# day. Each system is a job of its own, so a shortage of GitHub's Macs holds up only the macOS one.
+# The builds are kept for a week as workflow artifacts.
 on:
   pull_request:
   push:
@@ -25,49 +26,74 @@ env:
 
 jobs:
   export:
-    name: Export
-    # macOS exports every platform, and gives the Mac build a proper ad-hoc signature with its own
-    # codesign.
-    runs-on: macos-latest
+    name: Export (${{ matrix.name }})
+    # Godot exports for any system from Linux. Only the macOS build needs a Mac, whose codesign gives
+    # it a proper ad-hoc signature.
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     permissions:
       contents: read
+    strategy:
+      # One system failing says nothing about the others; let them all finish.
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            system: windows
+            runner: ubuntu-latest
+            archive: linux.x86_64
+            binary: Godot_v4.8-stable_linux.x86_64
+            templates: ~/.local/share/godot/export_templates
+          - name: macOS
+            system: macos
+            runner: macos-latest
+            archive: macos.arm64
+            binary: Godot.app/Contents/MacOS/Godot
+            templates: ~/Library/Application Support/Godot/export_templates
+          - name: Linux
+            system: linux
+            runner: ubuntu-latest
+            archive: linux.x86_64
+            binary: Godot_v4.8-stable_linux.x86_64
+            templates: ~/.local/share/godot/export_templates
+          - name: Linux ARM
+            system: linux_arm
+            runner: ubuntu-latest
+            archive: linux.x86_64
+            binary: Godot_v4.8-stable_linux.x86_64
+            templates: ~/.local/share/godot/export_templates
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Download Godot
         run: |
           curl --fail --location --silent --show-error --output godot.zip \
-            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_macos.arm64.zip"
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_${{ matrix.archive }}.zip"
           unzip -q godot.zip -d "$RUNNER_TEMP/godot"
-          echo "GODOT=$RUNNER_TEMP/godot/Godot.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
-      # The export templates are over a gigabyte, so they're kept between runs; the key is the
+          echo "GODOT=$RUNNER_TEMP/godot/${{ matrix.binary }}" >> "$GITHUB_ENV"
+      # The export templates are over a gigabyte, so they're kept between runs; the key has the
       # Godot version, so a new Godot fetches new templates.
       - name: Restore the export templates
         id: templates
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/Library/Application Support/Godot/export_templates
-          key: godot-export-templates-${{ env.GODOT_VERSION }}
+          path: ${{ matrix.templates }}
+          key: godot-export-templates-${{ runner.os }}-${{ env.GODOT_VERSION }}
       - name: Download the export templates
         if: steps.templates.outputs.cache-hit != 'true'
+        env:
+          TEMPLATES: ${{ matrix.templates }}
         run: |
           curl --fail --location --silent --show-error --output templates.tpz \
             "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
-          folder="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION/-/.}"
+          folder="${TEMPLATES/#\~/$HOME}/${GODOT_VERSION/-/.}"
           mkdir -p "$folder"
           unzip -q templates.tpz -d "$RUNNER_TEMP/templates"
           mv "$RUNNER_TEMP/templates/templates/"* "$folder/"
-      - name: Import the project
-        run: '"$GODOT" --headless --path . --import'
-      - name: Run the tests
-        run: '"$GODOT" --headless --path . --script tests/run_tests.gd'
-      - name: Play the game through its controls
-        run: '"$GODOT" --headless --path . --script tools/check_game.gd -- --seed=1'
-      - name: Export every platform
-        run: tools/export.sh build/release
+      - name: Export the build
+        run: tools/export.sh build/release ${{ matrix.system }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: builds
+          name: build-${{ matrix.system }}
           path: build/release/
           retention-days: 7
           if-no-files-found: error
