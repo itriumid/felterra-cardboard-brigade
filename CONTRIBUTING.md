@@ -28,6 +28,12 @@ Versions are `MAJOR.MINOR.PATCH`, tagged `v0.0.1`. While the game is a prototype
 5. Publishing it posts it in #updates on Itrium's Discord and notifies the Playtester role. That
    needs the repository secret `DISCORD_RELEASES_WEBHOOK`. Run **Announce release** by hand to post
    an earlier release.
+6. Publishing it also pushes the same builds to the game's
+   [itch.io page](https://itrium.itch.io/felterra-cardboard-brigade), checked against the release's
+   checksums first, one channel for each system. That needs the repository variable `ITCH_GAME` (the
+   page as `user/game`) and the secret `BUTLER_API_KEY`; without the variable it does nothing. Run
+   **Publish to itch.io** by hand to push an earlier release. If a push fails partway, some systems
+   have the new version and some don't: run it again with the same tag.
 
 To see a release's builds without making one, run the **Release** workflow by hand, or
 `tools/export.sh` on a Mac with Godot's export templates installed.
