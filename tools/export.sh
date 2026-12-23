@@ -46,6 +46,10 @@ title="Felterra Cardboard Brigade"
 echo "Exporting version $version"
 
 cd "$here"
+for system in "${systems[@]}"; do
+  rm -rf "build/$system"
+  mkdir -p "build/$system"
+done
 mkdir -p "$out"
 # As an absolute path: the zipping below happens from inside each system's folder, where a
 # relative one would point nowhere.
@@ -57,11 +61,8 @@ rm -f "$out/${name}"_*
 # log but still exits 0.
 export_preset() {
   local preset="$1" file="$2"
-  local folder log="build/export_${preset// /_}.log"
-  folder="$(dirname "$file")"
+  local log="build/export_${preset// /_}.log"
   echo "Exporting $preset"
-  rm -rf "$folder"
-  mkdir -p "$folder"
   if ! "$godot" --headless --path . --export-release "$preset" > "$log" 2>&1 || [ ! -s "$file" ]; then
     cat "$log"
     echo "error: $file wasn't exported" >&2
