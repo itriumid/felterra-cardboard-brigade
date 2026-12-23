@@ -2,8 +2,9 @@ class_name PlayerController
 extends RefCounted
 ## Turns a keyboard and mouse, a trackpad, or a gamepad into an Intent.
 
-## How far off an enemy an aim may be, in degrees, and still be bent onto them.
-const HELP := {"mouse": 2.5, "trackpad": 16.0, "automatic": 180.0}
+## How far off an enemy an aim may be, in degrees, and still be bent onto them. Automatic is well past
+## 180: an enemy exactly behind can measure a hair more than that, by rounding.
+const HELP := {"mouse": 2.5, "trackpad": 16.0, "automatic": 360.0}
 const GAMEPAD_HELP := 11.0
 ## How much closer another enemy has to be before automatic aiming lets go of the one it has, so it
 ## doesn't flicker between two.
