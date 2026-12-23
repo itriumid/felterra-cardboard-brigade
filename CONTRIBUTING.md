@@ -20,7 +20,7 @@ Versions are `MAJOR.MINOR.PATCH`, tagged `v0.0.1`. While the game is a prototype
    git push origin v0.0.1
    ```
 
-3. The **Release** workflow tests the game and exports it for every platform with `tools/export.sh`.
+3. The **Release** workflow tests the game and exports it for each system with `tools/export.sh`.
    Once every build is there, it attaches them and their checksums to a **draft** release. If it
    fails, there's no draft: run the failed job again.
 4. Read the draft. Trim the generated notes to what players would notice, then **publish it by
@@ -30,7 +30,8 @@ Versions are `MAJOR.MINOR.PATCH`, tagged `v0.0.1`. While the game is a prototype
    an earlier release.
 
 To see a release's builds without making one, run the **Release** workflow by hand, or
-`tools/export.sh` on a Mac with Godot's export templates installed.
+`tools/export.sh` on a Mac with Godot's export templates installed. Linux can export all but the
+macOS build: `tools/export.sh build/release windows linux linux_arm`.
 
 The builds aren't signed by Apple or Microsoft, so both systems warn before opening them the first
 time.

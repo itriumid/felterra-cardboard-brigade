@@ -1,0 +1,63 @@
+name: Test
+
+# Runs the tests, and plays the game through its controls, with the same Godot release on every
+# operating system the game ships for.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A newer push to the same pull request makes the older run pointless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Any `permissions:` block replaces the default token scopes, so grant per job.
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  GODOT_VERSION: 4.8-stable
+
+jobs:
+  test:
+    name: Test (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      # One operating system failing says nothing about the others; let them all finish.
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            runner: ubuntu-latest
+            archive: linux.x86_64
+            binary: Godot_v4.8-stable_linux.x86_64
+          - name: macOS
+            runner: macos-latest
+            archive: macos.arm64
+            binary: Godot.app/Contents/MacOS/Godot
+          - name: Windows
+            runner: windows-latest
+            archive: win64.exe
+            # The console build, so test output reaches the log.
+            binary: Godot_v4.8-stable_win64_console.exe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download Godot
+        run: |
+          curl --fail --location --silent --show-error --output godot.zip \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_${{ matrix.archive }}.zip"
+          unzip -q godot.zip -d "$RUNNER_TEMP/godot"
+          echo "GODOT=$RUNNER_TEMP/godot/${{ matrix.binary }}" >> "$GITHUB_ENV"
+      - name: Import the project
+        run: '"$GODOT" --headless --path . --import'
+      - name: Run the tests
+        run: '"$GODOT" --headless --path . --script tests/run_tests.gd'
+      - name: Play the game through its controls
+        run: '"$GODOT" --headless --path . --script tools/check_game.gd -- --seed=1'
